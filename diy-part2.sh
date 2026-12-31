@@ -55,6 +55,20 @@ else
   echo "::warning::files/www/iptv.m3u8 不存在，固件将不含 IPTV 列表"
 fi
 
+# ---------------------------------------------------------
+# 3. MaoFan 猫饭设为默认主题（首次开机 uci-defaults）
+# ---------------------------------------------------------
+mkdir -p files/etc/uci-defaults
+cat > files/etc/uci-defaults/99-maofan-theme <<'EOF'
+#!/bin/sh
+uci -q set luci.themes.Maofan=/luci-static/maofan
+uci -q set luci.main.mediaurlbase=/luci-static/maofan
+uci commit luci
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/99-maofan-theme
+echo "MaoFan 猫饭已设为默认主题"
+
 echo "=========================================="
 echo "diy-part2.sh 完成"
 echo "=========================================="
