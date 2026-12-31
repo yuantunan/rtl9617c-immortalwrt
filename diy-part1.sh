@@ -384,6 +384,48 @@ if [ "$ADD_LUCKY" = "true" ]; then
 fi
 
 # ---------------------------------------------------------
+# MaoFan 猫饭主题（huladabang/luci-theme-maofan）
+# 集成到固件：packages/ 下的包复制到 package/custom/maofan/
+# 并打 10G EPON 注册判断补丁（mpcp_registered + epon-d10g 标签，
+# 官方 issue #138 合并前本地保留；补丁打不上就报错，不静默出包）
+# ---------------------------------------------------------
+MF_TMP="$(mktemp -d)/luci-theme-maofan"
+if clone https://github.com/huladabang/luci-theme-maofan.git "$MF_TMP" main \
+   && [ -f "$MF_TMP/packages/luci-theme-maofan/Makefile" ] \
+   && [ -f "$MF_TMP/packages/maofan-data/root/usr/share/maofan/pon.uc" ]; then
+  rm -rf "$PKG_DIR/maofan"
+  mkdir -p "$PKG_DIR/maofan"
+  cp -r "$MF_TMP/packages/." "$PKG_DIR/maofan/"
+  python3 - "$PKG_DIR/maofan/maofan-data/root/usr/share/maofan/pon.uc" <<'PYEOF'
+import sys
+path = sys.argv[1]
+s = open(path, encoding='utf-8').read()
+if 'mpcp_registered' not in s:
+    old = """\tlet registered = (ploam_state == 'O5' || hw_state == '3' || hw_state == '5') &&
+\t\t(omcc == null || omcc == 1 || omci_up);"""
+    new = """\t// EPON: registration is MPCP, not PLOAM (local patch, maofan issue #138).
+\tlet mpcp_reg = g(match(state, /mpcp_registered=([0-9]+)/));
+\tlet epon_registered = (mpcp_reg != null && int(mpcp_reg) >= 1) ||
+\t\t(ps?.summary?.mpcp_registered != null && int(ps.summary.mpcp_registered) >= 1);
+\tlet registered = ((ploam_state == 'O5' || hw_state == '3' || hw_state == '5') &&
+\t\t(omcc == null || omcc == 1 || omci_up)) || epon_registered;"""
+    if old not in s:
+        print('::error::猫饭 pon.uc 注册判断代码与预期不符，EPON 补丁无法打入')
+        sys.exit(1)
+    s = s.replace(old, new)
+if "'epon-d10g'" not in s:
+    s = s.replace("if (m == 'epon-10g-1g')", "if (m == 'epon-d10g' || m == 'epon-10g-1g')")
+open(path, 'w', encoding='utf-8', newline='\n').write(s)
+print('猫饭 EPON 补丁已打入 pon.uc')
+PYEOF
+  echo "已就绪: MaoFan 猫饭主题（含 EPON 补丁）"
+else
+  echo "::error::luci-theme-maofan 拉取失败或目录结构不符"
+  exit 1
+fi
+rm -rf "$MF_TMP"
+
+# ---------------------------------------------------------
 # 校验：默认开启的插件必须拉到，否则 defconfig 会静默剔除
 # ---------------------------------------------------------
 if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
